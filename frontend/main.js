@@ -58,44 +58,43 @@ document.addEventListener("click", (event) => {
 async function searchByIngredient(ingredient) {
     suggestionsBox.style.display = "none";
     sectionTitle.textContent = "🥕 Ingredient Search Results";
+
     const ingredients = ingredient
         .split(",")
         .map(item => item.trim().toLowerCase())
         .filter(item => item !== "");
+
     if (ingredients.length === 0) {
         messageArea.textContent = "Please enter at least one ingredient.";
         return;
     }
+
     try {
         loader.classList.remove("hidden");
         resultsGrid.innerHTML = "";
         messageArea.textContent = "";
-        let ingredientResults = [];
+
+        const ingredientLists = [];
+
         for (const item of ingredients) {
             const response = await fetch(
-                `https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(item)}`
+                `http://127.0.0.1:5000/api/meals/ingredient?name=${encodeURIComponent(item)}`
             );
-            const data = await response.json();
-            if (data.meals) {
-                ingredientResults.push(data.meals);
-            }
-        }
-        if (ingredientResults.length === 0) {
-            messageArea.textContent =
-                "No recipes found with these ingredients.";
-            return;
-        }
-        let matchingRecipes;
-        if (ingredientResults.length === 1) {
-            matchingRecipes = ingredientResults[0];
 
-        } else{
-            matchingRecipes = ingredientResults[0].filter(recipe =>
-                ingredientResults.every(list =>
-                    list.some(item => item.idMeal === recipe.idMeal)
-                )
-            );
+            if (!response.ok) {
+                throw new Error("Failed to search ingredients.");
+            }
+
+            const data = await response.json();
+            ingredientLists.push(data.meals || []);
         }
+
+        const matchingRecipes = ingredientLists[0].filter(recipe =>
+            ingredientLists.every(list =>
+                list.some(item => item.idMeal === recipe.idMeal)
+            )
+        );
+
         if (matchingRecipes.length > 0) {
             displayRecipes(matchingRecipes.slice(0, 6));
         } else {
@@ -103,34 +102,39 @@ async function searchByIngredient(ingredient) {
                 "No recipes found containing all these ingredients.";
         }
     } catch (error) {
-        console.log(error);
-
+        console.error(error);
         messageArea.textContent =
-            "⚠️ Unable to load recipes. Please check your internet connection.";
+            "Unable to load recipes. Please check your internet connection.";
     } finally {
         loader.classList.add("hidden");
     }
 }
-async function searchByCategory(category){
-    try{
+async function searchByCategory(category) {
+    try {
         loader.classList.remove("hidden");
-        resultsGrid.innerHTML="";
-        messageArea.textContent="";
-        const response = await fetch(
-            `https://www.themealdb.com/api/json/v1/1/filter.php?c=${encodeURIComponent(category)}`
-        );
-        const data = await response.json();
+        resultsGrid.innerHTML = "";
+        messageArea.textContent = "";
 
-        if(data.meals){
-            displayRecipes(data.meals.slice(0,6));
-        }else{
-            messageArea.textContent="No recipes found.";
+        const response = await fetch(
+            `http://127.0.0.1:5000/api/meals/category?name=${encodeURIComponent(category)}`
+        );
+
+        if (!response.ok) {
+            throw new Error("Failed to load category recipes.");
         }
 
-    }catch(error){
+        const data = await response.json();
+
+        if (data.meals) {
+            displayRecipes(data.meals.slice(0, 6));
+        } else {
+            messageArea.textContent = "No recipes found.";
+        }
+
+    } catch (error) {
         console.log(error);
-        messageArea.textContent="Unable to load recipes.";
-    }finally{
+        messageArea.textContent = "Unable to load recipes.";
+    } finally {
         loader.classList.add("hidden");
     }
 }
@@ -139,12 +143,19 @@ async function showSuggestions(query) {
         suggestionsBox.style.display = "none";
         return;
     }
+
     try {
         const response = await fetch(
-            `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(query)}`
+            `http://127.0.0.1:5000/api/meals/search?q=${encodeURIComponent(query)}`
         );
+
+        if (!response.ok) {
+            throw new Error("Failed to load suggestions.");
+        }
+
         const data = await response.json();
         suggestionsBox.innerHTML = "";
+
         if (data.meals) {
             data.meals.slice(0, 5).forEach(recipe => {
                 const item = document.createElement("div");
@@ -163,9 +174,7 @@ async function showSuggestions(query) {
         }
     } catch (error) {
         console.log(error);
-
         suggestionsBox.style.display = "none";
-
     }
 }
 function showRecipeModal(recipe) {
@@ -236,101 +245,112 @@ function showRecipeModal(recipe) {
 async function searchRecipes(query) {
     suggestionsBox.style.display = "none";
     sectionTitle.textContent = "🍽 Search Results";
-    const ingredients = query
-        .split(",")
-        .map(item => item.trim())
-        .filter(item => item !== "");
+
     try {
         loader.classList.remove("hidden");
         resultsGrid.innerHTML = "";
         resultsGrid.dataset.page = "search";
         messageArea.textContent = "";
-        if (ingredients.length === 1) {
-            const response = await fetch(
-                `https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(ingredients[0])}`
-            );
-            const data = await response.json();
-            if (data.meals) {
-                displayRecipes(data.meals.slice(0, 6));
-            } else {
-                messageArea.textContent =
-                    "No recipes found. Try another recipe name or ingredient.";
-            }
-            return;
-        }
-        let allRecipes = [];
-        for (const ingredient of ingredients) {
-            const response = await fetch(
-                `https://www.themealdb.com/api/json/v1/1/filter.php?i=${encodeURIComponent(ingredient)}`
-            );
-            const data = await response.json();
-            if (data.meals) {
-                allRecipes.push(...data.meals);
-            }
-        }
-        const uniqueRecipes = allRecipes.filter(
-            (recipe, index, self) =>
-                index === self.findIndex(
-                    item => item.idMeal === recipe.idMeal
-                )
+
+        const response = await fetch(
+            `http://127.0.0.1:5000/api/meals/search?q=${encodeURIComponent(query.trim())}`
         );
 
-        if (uniqueRecipes.length > 0) {
-            displayRecipes(uniqueRecipes.slice(0, 6));
-        } else {
-            messageArea.textContent =
-                "No recipes found with these ingredients.";
+        if (!response.ok) {
+            throw new Error("Failed to search recipes.");
         }
 
-    } catch (error) {
-        console.log(error);
+        const data = await response.json();
 
+        if (data.meals && data.meals.length > 0) {
+            displayRecipes(data.meals.slice(0, 6));
+        } else {
+            messageArea.textContent =
+                "No recipes found. Try another recipe name.";
+        }
+    } catch (error) {
+        console.error(error);
         messageArea.textContent =
-            "⚠️ Unable to load recipes. Please check your internet connection.";
+            "Unable to load recipes. Please check your internet connection.";
     } finally {
         loader.classList.add("hidden");
     }
 }
+
 async function loadHomeRecipes() {
     homeLink.classList.add("active");
     favoritesLink.classList.remove("active");
     sectionTitle.classList.remove("favorite-title");
     sectionTitle.textContent = "🍽 Discover Recipes";
     resultsGrid.dataset.page = "home";
+
     try {
         loader.classList.remove("hidden");
         resultsGrid.innerHTML = "";
         messageArea.textContent = "";
-        const recipes = [];
-        while (recipes.length < 6) {
-            const response = await fetch(
-                "https://www.themealdb.com/api/json/v1/1/random.php"
+
+        // Get different recipes using the search endpoint
+        const recipeNames = [
+            "Arrabiata",
+            "Chicken",
+            "Beef",
+            "Salmon",
+            "Pasta",
+            "Rice"
+        ];
+
+        const results = await Promise.all(
+            recipeNames.map(async (name) => {
+                const response = await fetch(
+                    `http://127.0.0.1:5000/api/meals/search?q=${encodeURIComponent(name)}`
+                );
+
+                if (!response.ok) {
+                    throw new Error("Failed to load recipes");
+                }
+
+                const data = await response.json();
+                return data.meals ? data.meals[0] : null;
+            })
+        );
+
+        const uniqueRecipes = results
+            .filter(recipe => recipe !== null)
+            .filter((recipe, index, self) =>
+                index === self.findIndex(
+                    item => item.idMeal === recipe.idMeal
+                )
             );
-            const data = await response.json();
-            const newRecipe = data.meals[0];
-            const exists = recipes.some(
-                recipe => recipe.idMeal === newRecipe.idMeal
-            );
-            if (!exists) {
-                recipes.push(newRecipe);
-            }
+
+        if (uniqueRecipes.length > 0) {
+            displayRecipes(uniqueRecipes);
+        } else {
+            messageArea.textContent = "No recipes available.";
         }
-        displayRecipes(recipes);
+
     } catch (error) {
+        console.error(error);
         messageArea.textContent = "Unable to load recipes.";
     } finally {
         loader.classList.add("hidden");
     }
 }
+
 async function getRecipeDetails(id) {
     try {
         loader.classList.remove("hidden");
+
         const response = await fetch(
-            `https://www.themealdb.com/api/json/v1/1/lookup.php?i=${id}`
+            `http://127.0.0.1:5000/api/meals/${encodeURIComponent(id)}`
         );
+
+        if (!response.ok) {
+            throw new Error("Failed to load recipe details.");
+        }
+
         const data = await response.json();
 
-        if (data.meals) {
+        if (data.meals && data.meals.length > 0) {
             showRecipeModal(data.meals[0]);
         } else {
             messageArea.textContent = "Recipe details not found.";
@@ -338,7 +358,7 @@ async function getRecipeDetails(id) {
     } catch (error) {
         console.log(error);
         messageArea.textContent =
-            "⚠️ Unable to load recipe details. Please check your internet connection.";
+            "Unable to load recipe details. Please check your internet connection.";
     } finally {
         loader.classList.add("hidden");
     }
@@ -346,34 +366,47 @@ async function getRecipeDetails(id) {
 async function loadSimilarRecipes(category, currentRecipeId) {
     try {
         const response = await fetch(
-            `https://www.themealdb.com/api/json/v1/1/filter.php?c=${encodeURIComponent(category)}`
+            `http://127.0.0.1:5000/api/meals/category?name=${encodeURIComponent(category)}`
         );
-        const data = await response.json();
-        if (!data.meals) {
-            return "";
+
+        if (!response.ok) {
+            throw new Error("Failed to load similar recipes.");
         }
+
+        const data = await response.json();
+
+        if (!data.meals) {
+            return "<p>No similar recipes found.</p>";
+        }
+
         const similarRecipes = data.meals
             .filter(recipe => recipe.idMeal !== currentRecipeId)
             .slice(0, 3);
+
+        if (similarRecipes.length === 0) {
+            return "<p>No similar recipes found.</p>";
+        }
+
         let html = `
             <hr>
             <h3>🍽 Similar Recipes</h3>
             <div class="similar-recipes">
         `;
+
         similarRecipes.forEach(recipe => {
             html += `
                 <div class="similar-card" data-id="${recipe.idMeal}">
-                    <img src="${recipe.strMealThumb}" 
-                    alt="${recipe.strMeal}">
+                    <img src="${recipe.strMealThumb}" alt="${recipe.strMeal}">
                     <p>${recipe.strMeal}</p>
                 </div>
             `;
         });
-        html += `</div>`;
+
+        html += "</div>";
         return html;
     } catch (error) {
         console.log(error);
-        return "";
+        return "<p>Similar recipes could not be loaded.</p>";
     }
 }
 function displayRecipes(recipes) {
@@ -439,13 +472,20 @@ ${isFavorite ? "♥" : "♡"}
         resultsGrid.appendChild(card);
     });
 }
-categoryButtons.forEach(button=>{
-    button.addEventListener("click",()=>{
+categoryButtons.forEach(button => {
+    button.addEventListener("click", () => {
         const category = button.dataset.category;
-        searchInput.value = category;
-        searchByCategory(category);
-    });
 
+        searchInput.value = category;
+        sectionTitle.textContent = `🍽 ${category} Recipes`;
+
+        searchByCategory(category);
+
+        window.scrollTo({
+            top: resultsGrid.offsetTop - 100,
+            behavior: "smooth"
+        });
+    });
 });
 homeLink.addEventListener("click",(event)=>{
     event.preventDefault();
@@ -495,7 +535,7 @@ async function toggleFavorite(recipe) {
         );
         if (exists) {
             const response = await fetch(
-                `https://smart-recipe-finder-rfot.onrender.com/api/favorites/${recipe.idMeal}`,
+                `http://127.0.0.1:5000/api/favorites/${recipe.idMeal}`,
                 {
                     method: "DELETE",
                     headers: {
@@ -512,7 +552,7 @@ async function toggleFavorite(recipe) {
 
         } else {
             const response = await fetch(
-                "https://smart-recipe-finder-rfot.onrender.com/api/favorites",
+                "http://127.0.0.1:5000/api/favorites",
                 {
                     method: "POST",
                     headers: {
@@ -535,6 +575,31 @@ async function toggleFavorite(recipe) {
             "⚠️ Unable to update favorite. Please try again.";
     }
 }
+async function refreshAccessToken() {
+    try {
+        const response = await fetch(
+            "http://127.0.0.1:5000/api/refresh",
+            {
+                method: "POST",
+                credentials: "include"
+            }
+        );
+        if (!response.ok) {
+            return false;
+        }
+        const data = await response.json();
+        if (!data.token) {
+            return false;
+        }
+        authToken = data.token;
+        localStorage.setItem("authToken", data.token);
+
+        return true;
+    } catch (error) {
+        console.error("Token refresh failed:", error);
+        return false;
+    }
+}
 async function loadFavoritesFromBackend() {
     try {
         if (!authToken) {
@@ -542,22 +607,39 @@ async function loadFavoritesFromBackend() {
             console.log("User is not logged in.");
             return;
         }
-        const response = await fetch(
-            "https://smart-recipe-finder-rfot.onrender.com/api/favorites",
+
+        let response = await fetch(
+            "http://127.0.0.1:5000/api/favorites",
             {
                 headers: {
                     "Authorization": `Bearer ${authToken}`
                 }
             }
         );
+        if (response.status === 401 || response.status === 403) {
+            const refreshed = await refreshAccessToken();
+
+            if (!refreshed) {
+                favorites = [];
+                console.log("Please log in again.");
+                return;
+            }
+            response = await fetch(
+                "http://127.0.0.1:5000/api/favorites",
+                {
+                    headers: {
+                        "Authorization": `Bearer ${authToken}`
+                    }
+                }
+            );
+        }
         if (!response.ok) {
             throw new Error("Failed to load favorites");
         }
+
         favorites = await response.json();
-        console.log(
-            "Favorites loaded from MongoDB:",
-            favorites
-        );
+        console.log("Favorites loaded from MongoDB:", favorites);
+
     } catch (error) {
         console.log("Error loading favorites:", error);
     }
@@ -577,9 +659,8 @@ if(window.location.search === "?favorites=true"){
         }
         displayRecipes(favorites);
     });
-}else{
+}else
     loadHomeRecipes();
-}
 const loginBtn = document.getElementById("login-btn");
 const registerBtn = document.getElementById("register-btn");
 const logoutBtn = document.getElementById("logout-btn");
@@ -602,17 +683,14 @@ const authSection = document.getElementById("auth-section");
 const authCloseButton = document.getElementById("auth-close-button");
 const loginFormContainer = document.getElementById("login-form-container");
 const registerFormContainer = document.getElementById("register-form-container");
-
 const loginForm = document.getElementById("login-form");
 const registerForm = document.getElementById("register-form");
-
 const loginMessage = document.getElementById("login-message");
 const registerMessage = document.getElementById("register-message");
 loginBtn.addEventListener("click", () => {
     authSection.classList.remove("hidden");
     loginFormContainer.classList.remove("hidden");
     registerFormContainer.classList.add("hidden");
-
     loginMessage.textContent = "";
     registerMessage.textContent = "";
 });
@@ -631,8 +709,9 @@ loginForm.addEventListener("submit", async (event) => {
     const email = document.getElementById("login-email").value.trim();
     const password = document.getElementById("login-password").value;
     try {
-        const response = await fetch("https://smart-recipe-finder-rfot.onrender.com/api/login", {
+        const response = await fetch("http://127.0.0.1:5000/api/login", {
             method: "POST",
+            credentials: "include",
             headers: {
                 "Content-Type": "application/json"
             },
@@ -680,7 +759,7 @@ registerForm.addEventListener("submit", async (event) => {
         document.getElementById("register-password").value;
     try {
         const response = await fetch(
-            "https://smart-recipe-finder-rfot.onrender.com/api/register",
+            "http://127.0.0.1:5000/api/register",
             {
                 method: "POST",
                 headers: {
@@ -707,9 +786,13 @@ registerForm.addEventListener("submit", async (event) => {
             "Unable to register. Please try again.";
     }
 });
-logoutBtn.addEventListener("click", () => {
+logoutBtn.addEventListener("click", async () => {
     localStorage.removeItem("authToken");
     localStorage.removeItem("loggedInUser");
+    await fetch("http://127.0.0.1:5000/api/logout", {
+    method: "POST",
+    credentials: "include"
+    });
     authToken = null;
     loggedInUser = null;
     favorites = [];

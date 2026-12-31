@@ -25,4 +25,7 @@ const favoriteSchema = new mongoose.Schema({
         type: String
     }
 });
+// Compound index speeds up each user's favorite lookup and deletion.
+favoriteSchema.index({ userId: 1, idMeal: 1 });
+
 module.exports = mongoose.model("Favorite", favoriteSchema);
